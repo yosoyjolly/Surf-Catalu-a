@@ -385,6 +385,33 @@ body {
   color: rgba(255,255,255,0.9);
 }
 
+.cam-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.cam-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-3);
+}
+.cam-refresh-btn {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  background: none;
+  border: 1px solid var(--accent);
+  border-radius: 20px;
+  padding: 3px 10px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.cam-refresh-btn:hover { background: var(--accent); color: #fff; }
+.cam-refresh-btn:active { opacity: 0.7; }
+
 .img-grid {
   display: grid;
   gap: 8px;
@@ -647,10 +674,14 @@ footer a:hover { color: #fff; }
       <div class="spot-conditions" id="sc-barcelona-ciudad"></div>
     </div>
     <div class="spot-body">
+      <div class="cam-header">
+        <span class="cam-label">Webcams en directo</span>
+        <button class="cam-refresh-btn" onclick="refreshAllBcnCams()" title="Actualizar cámaras">↻ Actualizar</button>
+      </div>
       <div class="img-grid">
-        <div class="img-card"><img id="bcn-cam6" src="https://www.bcasa.cat:8888/imatgesaraplatgesbcn/camara6.jpg" alt="Barcelona cam 6"></div>
-        <div class="img-card"><img id="bcn-cam5" src="https://www.bcasa.cat:8888/imatgesaraplatgesbcn/camara5.jpg" alt="Barcelona cam 5"></div>
-        <div class="img-card"><img id="bcn-cam1" src="https://www.bcasa.cat:8888/imatgesaraplatgesbcn/camara1.jpg" alt="Barcelona cam 1"></div>
+        <div class="img-card"><img id="bcn-cam6" alt="Barcelona cam 6"></div>
+        <div class="img-card"><img id="bcn-cam5" alt="Barcelona cam 5"></div>
+        <div class="img-card"><img id="bcn-cam1" alt="Barcelona cam 1"></div>
       </div>
       <div class="link-row">
         <a class="link-card" href="https://www.skylinewebcams.com/es/webcam/espana/cataluna/barcelona/playa-sant-sebastia.html" target="_blank" rel="noopener">
@@ -1258,13 +1289,45 @@ SPOTS.forEach(s => {
     });
 });
 
-setInterval(() => {
-  const t = Date.now();
-  ['bcn-cam6','bcn-cam5','bcn-cam1'].forEach(id => {
+// ── BCN CAM REFRESH (bypass browser + server cache) ─────────────────────
+const BCN_CAM_URLS = {
+  'bcn-cam6': 'https://www.bcasa.cat:8888/imatgesaraplatgesbcn/camara6.jpg',
+  'bcn-cam5': 'https://www.bcasa.cat:8888/imatgesaraplatgesbcn/camara5.jpg',
+  'bcn-cam1': 'https://www.bcasa.cat:8888/imatgesaraplatgesbcn/camara1.jpg',
+};
+let bcnBlobUrls = {};
+
+async function refreshBcnCam(id) {
+  const url = BCN_CAM_URLS[id];
+  if (!url) return;
+  try {
+    const res = await fetch(url, { cache: 'reload' });
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const newUrl = URL.createObjectURL(blob);
     const el = document.getElementById(id);
-    if (el) el.src = el.src.split('?')[0] + '?t=' + t;
-  });
-}, 60000);
+    if (el) {
+      el.src = newUrl;
+      // revoke old blob to free memory
+      if (bcnBlobUrls[id]) URL.revokeObjectURL(bcnBlobUrls[id]);
+      bcnBlobUrls[id] = newUrl;
+    }
+  } catch(e) {
+    // fallback: timestamp trick
+    const el = document.getElementById(id);
+    if (el) el.src = url + '?t=' + Date.now();
+  }
+}
+
+function refreshAllBcnCams() {
+  Object.keys(BCN_CAM_URLS).forEach(refreshBcnCam);
+}
+
+// Initial load usando fetch para evitar caché desde el principio
+refreshAllBcnCams();
+
+// Refresh cada 2 horas (alineado con ciclo real de bcasa.cat)
+setInterval(refreshAllBcnCams, 2 * 60 * 60 * 1000);
 
 // ── THEME TOGGLE ──────────────────────────────────────────────────────────
 (function(){
